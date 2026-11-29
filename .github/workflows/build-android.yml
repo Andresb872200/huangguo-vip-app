@@ -1,0 +1,58 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+
+      - name: Restore Android build scaffold
+        shell: bash
+        run: |
+          scaffold="$(mktemp -d)/huangguo_vip"
+          flutter create --no-pub --platforms=android --project-name huangguo_vip --org com.huangguo "$scaffold"
+          cp "$scaffold/android/settings.gradle" android/settings.gradle
+          cp "$scaffold/android/build.gradle" android/build.gradle
+          cp "$scaffold/android/gradlew" android/gradlew
+          cp "$scaffold/android/gradlew.bat" android/gradlew.bat
+          cp "$scaffold/android/gradle/wrapper/"* android/gradle/wrapper/
+          chmod +x android/gradlew
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
+          rm -f .flutter-plugins .flutter-plugins-dependencies
+
+      - name: Resolve Flutter packages
+        run: flutter pub get
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: huangguo-vip-android
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
